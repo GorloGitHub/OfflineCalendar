@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Calendar</title>
+</head>
+<body>
+
+<div id="delete-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-content">
+        <h3>Delete Event</h3>
+        <p>Are you sure you want to delete this event?</p>
+        <div class="modal-actions">
+            <button id="cancel-delete-btn">Cancel</button>
+            <button id="confirm-delete-btn" class="danger">Delete</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <h1>My Calendar</h1>
+
+    <div class="card">
+        <h2 id="form-title">Add New Event</h2>
+        <form id="event-form">
+            <input type="hidden" id="event_id">
+            <input type="text" id="title" placeholder="Event Title" required>
+            <div class="date-picker-container">
+                <div class="date-input-group">
+                    <input type="text" id="event_date_display" placeholder="DD/MM/YYYY" required>
+                    <button type="button" id="open-datepicker-btn">📅</button>
+                </div>
+                <input type="hidden" id="event_date">
+                <div id="datepicker-popup" class="datepicker-popup"></div>
+            </div>
+            <textarea id="description" placeholder="Event Description" rows="3" required></textarea>
+            <button type="submit" id="submit-button">Add Event</button>
+            <button type="button" id="cancel-edit-button" style="display: none;">Cancel Edit</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="calendar-header">
+            <button id="prev-month">&lt; Prev</button>
+            <h2 id="month-title"></h2>
+            <button id="next-month">Next &gt;</button>
+        </div>
+        <div class="calendar-grid-header">
+            <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+        </div>
+        <div id="calendar-grid" class="calendar-grid"></div>
+    </div>
+
+    <div class="card">
+        <h2>Upcoming Events</h2>
+        <div id="upcoming-events-list"></div>
+    </div>
+
+    <div class="card">
+        <h2>Past Events</h2>
+        <div id="past-events-list"></div>
+    </div>
+</div>
+
+<style>
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background-color: #f4f7f6;
+        color: #333;
+        margin: 0;
+        padding: 20px;
+    }
+    .container {
+        max-width: 1200px;
+        width: 100%;
+        margin: auto;
+    }
+    h1, h2 {
+        color: #005f73;
+    }
+    .card {
+        background-color: white;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    /* Main Calendar Styles */
+    .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+    .calendar-grid-header {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        text-align: center;
+        font-weight: bold;
+        color: #005f73;
+        margin-bottom: 10px;
+    }
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 5px;
+    }
+    .day-cell {
+        border: 1px solid #eee;
+        padding: 10px;
+        min-height: 120px;
+        background-color: #f9f9f9;
+        position: relative;
+    }
+    .day-cell.other-month {
+        background-color: #fafafa;
+        color: #ccc;
+    }
+    .day-cell.today .day-number {
+        background-color: #ffd700; /* Gold */
+        color: #fff;
+        border-radius: 50%;
+        width: 2em;
+        height: 2em;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+    }
+    .day-number {
+        font-weight: bold;
+    }
+    .event {
+        background-color: #e9f5f5;
+        border-left: 4px solid #0a9396;
+        padding: 10px;
+        margin-top: 5px;
+        border-radius: 4px;
+        font-size: 0.9em;
+    }
+    .event-title { font-weight: bold; }
+    .event-actions {
+        margin-top: 5px;
+        display: flex;
+        gap: 5px;
+    }
+    .event-actions button {
+        background-color: transparent;
+        border: 1px solid #005f73;
+        color: #005f73;
+        padding: 2px 5px;
+        font-size: 0.8em;
+        cursor: pointer;
+    }
+    #upcoming-events-list .event, #past-events-list .event {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    #upcoming-events-list .event-details, #past-events-list .event-details { flex-grow: 1; }
+
+    /* Form & Date Picker Styles */
+    form { display: flex; flex-direction: column; gap: 10px; }
+    input, textarea { padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 1rem; }
+    .date-picker-container { position: relative; }
+    .date-input-group { display: flex; }
+    .date-input-group input { flex-grow: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .date-input-group button { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .input-error { border-color: #d9534f !important; }
+    
+    .datepicker-popup {
+        display: none;
+        position: absolute;
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        padding: 10px;
+        z-index: 100;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    .datepicker-header { display: flex; justify-content: space-between; align-items: center; }
+    .datepicker-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+    .datepicker-day {
+        text-align: center; padding: 8px; cursor: pointer; border-radius: 4px;
+    }
+    .datepicker-day:hover { background-color: #f0f0f0; }
+    .datepicker-day.other-month { color: #ccc; }
+
+    /* Modal Styles */
+    .modal-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0,0,0,0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 200;
+    }
+    .modal-content {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        text-align: center;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    }
+    .modal-actions {
+        margin-top: 20px;
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+    }
+    .modal-actions button.danger {
+        background-color: #d9534f;
+    }
+
+    button { padding: 10px 15px; border: none; border-radius: 4px; background-color: #005f73; color: white; font-size: 1rem; cursor: pointer; transition: background-color 0.2s; }
+    button:hover { background-color: #0a9396; }
+    #cancel-edit-button { background-color: #ccc; }
+    #cancel-edit-button:hover { background-color: #999; }
+</style>
+<script>
+    // --- DOM Elements ---
+    const eventForm = document.getElementById('event-form');
+    const formTitle = document.getElementById('form-title');
+    const submitButton = document.getElementById('submit-button');
+    const cancelEditButton = document.getElementById('cancel-edit-button');
+    const eventIdInput = document.getElementById('event_id');
+    const titleInput = document.getElementById('title');
+    const eventDateInput = document.getElementById('event_date');
+    const eventDateDisplayInput = document.getElementById('event_date_display');
+    const openDatepickerBtn = document.getElementById('open-datepicker-btn');
+    const datepickerPopup = document.getElementById('datepicker-popup');
+    const descriptionInput = document.getElementById('description');
+    const calendarGrid = document.getElementById('calendar-grid');
+    const monthTitle = document.getElementById('month-title');
+    const prevMonthButton = document.getElementById('prev-month');
+    const nextMonthButton = document.getElementById('next-month');
+    const upcomingEventsList = document.getElementById('upcoming-events-list');
+    const pastEventsList = document.getElementById('past-events-list');
+    const deleteModal = document.getElementById('delete-modal');
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+
+    // --- State ---
+    let currentDate = new Date();
+    let allEvents = [];
+    let datepickerDate = new Date();
+    let eventIdToDelete = null;
+
+    // --- Date Formatting ---
+    const yyyy_mm_dd = (date) => {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+    const dd_mm_yyyy = (dateStr) => {
+        if (!dateStr) return '';
+        const [y, m, d] = dateStr.split('-');
+        return `${d}/${m}/${y}`;
+    }
+
+    // --- Modals --- 
+    window.openDeleteModal = (id) => {
+        eventIdToDelete = id;
+        deleteModal.style.display = 'flex';
+    };
+
+    const closeDeleteModal = () => {
+        eventIdToDelete = null;
+        deleteModal.style.display = 'none';
+    };
+
+    confirmDeleteBtn.addEventListener('click', async () => {
+        if (eventIdToDelete) {
+            await fetch(`/events/${eventIdToDelete}`, { method: 'DELETE' });
+            closeDeleteModal();
+            await fetchEvents();
+        }
+    });
+
+    cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+    deleteModal.addEventListener('click', (e) => {
+        if (e.target === deleteModal) {
+            closeDeleteModal();
+        }
+    });
+
+    // --- Date Picker --- 
+    function renderDatePicker() {
+        datepickerDate.setDate(1);
+        const month = datepickerDate.getMonth();
+        const year = datepickerDate.getFullYear();
+
+        let header = `
+            <div class="datepicker-header">
+                <button type="button" id="dp-prev-month">&lt;</button>
+                <strong>${datepickerDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</strong>
+                <button type="button" id="dp-next-month">&gt;</button>
+            </div>`;
+        let grid = `<div class="calendar-grid-header" style="margin-bottom: 5px; padding: 0 5px;"><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div><div>S</div></div><div class="datepicker-grid">`;
+
+        const firstDayOfMonth = new Date(year, month, 1);
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        let firstDayOfWeek = firstDayOfMonth.getDay();
+        if (firstDayOfWeek === 0) { firstDayOfWeek = 7; }
+        firstDayOfWeek -= 1;
+
+        for (let i = 0; i < 42; i++) {
+            const day = i - firstDayOfWeek + 1;
+            if (i < firstDayOfWeek || day > daysInMonth) {
+                grid += `<div class="datepicker-day other-month"></div>`;
+            } else {
+                grid += `<div class="datepicker-day" data-date="${yyyy_mm_dd(new Date(year, month, day))}">${day}</div>`;
+            }
+        }
+        datepickerPopup.innerHTML = header + grid + '</div>';
+
+        document.getElementById('dp-prev-month').addEventListener('click', () => {
+            datepickerDate.setMonth(datepickerDate.getMonth() - 1);
+            renderDatePicker();
+        });
+        document.getElementById('dp-next-month').addEventListener('click', () => {
+            datepickerDate.setMonth(datepickerDate.getMonth() + 1);
+            renderDatePicker();
+        });
+    }
+
+    openDatepickerBtn.addEventListener('click', () => {
+        datepickerPopup.style.display = datepickerPopup.style.display === 'block' ? 'none' : 'block';
+        datepickerDate = eventDateInput.value ? new Date(eventDateInput.value) : new Date();
+        renderDatePicker();
+    });
+
+    datepickerPopup.addEventListener('click', (e) => {
+        if (e.target.matches('.datepicker-day') && !e.target.matches('.other-month')) {
+            const selectedDate = e.target.dataset.date;
+            eventDateInput.value = selectedDate;
+            eventDateDisplayInput.value = dd_mm_yyyy(selectedDate);
+            datepickerPopup.style.display = 'none';
+            eventDateDisplayInput.classList.remove('input-error');
+        }
+    });
+
+    eventDateDisplayInput.addEventListener('blur', () => {
+        const dateValue = eventDateDisplayInput.value;
+        const dateRegex = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+        if (!dateRegex.test(dateValue)) {
+            eventDateDisplayInput.classList.add('input-error');
+            eventDateInput.value = '';
+            return;
+        }
+
+        const [, d, m, y] = dateValue.match(dateRegex);
+        const date = new Date(y, m - 1, d);
+
+        if (date.getFullYear() == y && date.getMonth() == m - 1 && date.getDate() == d) {
+            eventDateInput.value = yyyy_mm_dd(date);
+            eventDateDisplayInput.classList.remove('input-error');
+        } else {
+            eventDateDisplayInput.classList.add('input-error');
+            eventDateInput.value = '';
+        }
+    });
+
+    // --- Main Calendar Rendering ---
+    async function renderCalendar() {
+        currentDate.setDate(1);
+        const month = currentDate.getMonth();
+        const year = currentDate.getFullYear();
+        const today = new Date();
+
+        monthTitle.textContent = `${currentDate.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}`;
+        calendarGrid.innerHTML = '';
+
+        let firstDayOfWeek = new Date(year, month, 1).getDay();
+        if (firstDayOfWeek === 0) { firstDayOfWeek = 7; }
+        firstDayOfWeek -= 1;
+
+        for (let i = 0; i < 42; i++) {
+            const dayCell = document.createElement('div');
+            dayCell.classList.add('day-cell');
+
+            const dayOfGrid = i - firstDayOfWeek + 1;
+            const date = new Date(year, month, dayOfGrid);
+            
+            const dayNumber = date.getDate();
+            dayCell.innerHTML = `<div class="day-number">${dayNumber}</div>`;
+
+            if (date.getMonth() !== month) {
+                dayCell.classList.add('other-month');
+            }
+
+            if (date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) {
+                dayCell.classList.add('today');
+            }
+
+            const dateStr = yyyy_mm_dd(date);
+            const dayEvents = allEvents.filter(event => event.event_date === dateStr);
+
+            dayEvents.forEach(event => {
+                const eventElement = document.createElement('div');
+                eventElement.classList.add('event');
+                eventElement.innerHTML = `<div class="event-title">${event.title}</div><div class="event-actions"><button onclick="editEvent('${event.id}', '${event.title}', '${event.event_date}', event.description)">Edit</button><button onclick="openDeleteModal('${event.id}')">Delete</button></div>`;
+                dayCell.appendChild(eventElement);
+            });
+            
+            calendarGrid.appendChild(dayCell);
+        }
+    }
+
+    // --- Event Lists Rendering ---
+    function renderEventLists() {
+        const todayStr = yyyy_mm_dd(new Date());
+        const upcomingEvents = allEvents.filter(e => e.event_date >= todayStr).sort((a, b) => a.event_date.localeCompare(b.event_date));
+        const pastEvents = allEvents.filter(e => e.event_date < todayStr).sort((a, b) => b.event_date.localeCompare(a.event_date));
+        upcomingEventsList.innerHTML = '';
+        pastEventsList.innerHTML = '';
+        const createEventListElement = (event) => {
+            const el = document.createElement('div');
+            el.classList.add('event');
+            el.innerHTML = `<div class="event-details"><strong>${event.title}</strong> (${dd_mm_yyyy(event.event_date)})<br>${event.description}</div><div class="event-actions"><button onclick="editEvent('${event.id}', '${event.title}', '${event.event_date}', event.description)">Edit</button><button onclick="openDeleteModal('${event.id}')">Delete</button></div>`;
+            return el;
+        };
+        upcomingEvents.forEach(event => upcomingEventsList.appendChild(createEventListElement(event)));
+        pastEvents.forEach(event => pastEventsList.appendChild(createEventListElement(event)));
+    }
+
+    // --- Event Fetching & Form Handling ---
+    async function fetchEvents() {
+        const response = await fetch('/events');
+        allEvents = await response.json();
+        await renderCalendar();
+        renderEventLists();
+    }
+
+    eventForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            title: titleInput.value,
+            event_date: eventDateInput.value,
+            description: descriptionInput.value,
+        };
+        const method = eventIdInput.value ? 'PUT' : 'POST';
+        const url = eventIdInput.value ? `/events/${eventIdInput.value}` : '/events';
+        await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        resetForm();
+        await fetchEvents();
+    });
+
+    window.editEvent = (id, title, event_date, description) => {
+        formTitle.innerText = 'Edit Event';
+        submitButton.innerText = 'Update Event';
+        cancelEditButton.style.display = 'inline-block';
+        eventIdInput.value = id;
+        titleInput.value = title;
+        eventDateInput.value = event_date;
+        eventDateDisplayInput.value = dd_mm_yyyy(event_date);
+        const tempTextArea = document.createElement('textarea');
+        tempTextArea.innerHTML = description;
+        descriptionInput.value = tempTextArea.value;
+        window.scrollTo(0, 0);
+    };
+
+    function resetForm() {
+        formTitle.innerText = 'Add New Event';
+        submitButton.innerText = 'Add Event';
+        cancelEditButton.style.display = 'none';
+        eventForm.reset();
+        eventIdInput.value = '';
+        const today = new Date();
+        eventDateInput.value = yyyy_mm_dd(today);
+        eventDateDisplayInput.value = dd_mm_yyyy(yyyy_mm_dd(today));
+        eventDateDisplayInput.classList.remove('input-error');
+    }
+
+    cancelEditButton.addEventListener('click', resetForm);
+
+    // --- Navigation ---
+    prevMonthButton.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() - 1);
+        renderCalendar();
+    });
+
+    nextMonthButton.addEventListener('click', () => {
+        currentDate.setMonth(currentDate.getMonth() + 1);
+        renderCalendar();
+    });
+
+    // --- Initial Load ---
+    function initialize() {
+        resetForm();
+        fetchEvents();
+    }
+
+    initialize();
+</script>
+
+</body>
+</html>
